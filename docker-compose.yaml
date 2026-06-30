@@ -1,0 +1,36 @@
+services:
+  claude-agent:
+    build: .
+    container_name: claude_code_container
+    stdin_open: true # Интерактивный ввод в терминале
+    tty: true        # Отображение интерфейса Claude
+    init: true       # Корректная обработка сигналов и зомби-процессов
+    shm_size: '2gb'  # Запас разделяемой памяти под параллельный extraction graphify
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    env_file:
+      - .env         # Секреты (GEMINI_API_KEY и др.) — graphify авто-выберет Gemini
+    environment:
+      # Конфиг Claude (вкл. .claude.json с oauthAccount/onboarding) — внутри
+      # смонтированной папки, иначе авторизация слетает при пересоздании контейнера.
+      - CLAUDE_CONFIG_DIR=/home/node/.claude
+      # --- СНЯТИЕ ИСКУССТВЕННЫХ ЛИМИТОВ CLAUDE CODE ---
+      - CLAUDE_CODE_MAX_STEPS=100           # До 100 итераций на сложную задачу
+      - BASH_MAX_OUTPUT_LENGTH=500000       # Длина буфера Bash до 500 тыс. символов
+      - CLAUDE_STDOUT_MAX_LINES=10000       # Вывод длинных логов без обрезания
+      - CLAUDE_COMMAND_TIMEOUT_MS=300000    # Таймаут команд до 5 минут
+      # --- GRAPHIFY × GEMINI ---
+      - GRAPHIFY_MAX_OUTPUT_TOKENS=16384    # Полные ответы при extraction
+    volumes:
+      # Всё хранится в файлах проекта (никаких docker volumes) — папку можно
+      # целиком перенести на другой компьютер, и авторизация/настройки уцелеют.
+      - .:/workspace                          # Проект
+      - ./.runtime/claude:/home/node/.claude  # Claude: OAuth, skills, память, история
+      - ./.runtime/gemini:/home/node/.gemini  # Gemini CLI: настройки, сессии, расширения
+    # 1) Чиним владельца bind-mount каталогов (на случай host UID != 1000).
+    # 2) Если граф уже собран — поднимаем фоновый graphify watch (авто-обновление по AST, без LLM).
+    # 3) Запускаем Claude.
+    command: ["sh", "-c", "sudo chown -R node:node /home/node/.claude /home/node/.gemini 2>/dev/null; [ -f /workspace/graphify-out/graph.json ] && (cd /workspace && graphify watch knowledge_base >/workspace/.runtime/graphify-watch.log 2>&1 &); exec claude --dangerously-skip-permissions"]
+    restart: "no"

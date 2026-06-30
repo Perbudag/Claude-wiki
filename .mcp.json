@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "graphify": {
+      "command": "/opt/venv/bin/python",
+      "args": ["-m", "graphify.serve", "/workspace/graphify-out/graph.json"]
+    },
+    "gemini": {
+      "command": "/opt/venv/bin/python",
+      "args": ["/workspace/tools/shared/gemini_mcp.py"]
+    }
+  }
+}
